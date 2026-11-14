@@ -1,0 +1,227 @@
+"use client";
+
+import { use, useEffect, useState } from "react";
+import { Shield, Clock, Download, AlertTriangle, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AuthModal } from "@/components/auth/auth-modal";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+
+interface MediaData {
+  type: "image" | "audio";
+  url: string;
+  allow_download: boolean;
+  original_name: string;
+  mime_type: string;
+  expires_at: string;
+  viewer_token?: string;
+}
+
+type PageState = "loading" | "ready" | "expired" | "deleted" | "claimed" | "error";
+
+function formatExpiry(expiresAt: string): string {
+  const diff = new Date(expiresAt).getTime() - Date.now();
+  if (diff <= 0) return "Expired";
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  if (h > 24) return `${Math.floor(h / 24)}d ${h % 24}h remaining`;
+  if (h > 0) return `${h}h ${m}m remaining`;
+  return `${m}m remaining`;
+}
+
+const STORAGE_KEY = (token: string) => `vt_${token}`;
+
+function JoinButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        size="sm"
+        className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white"
+        onClick={() => setOpen(true)}
+      >
+        Get started free
+      </Button>
+      <AuthModal open={open} onOpenChange={setOpen} defaultTab="signup" />
+    </>
+  );
+}
+
+export default function SharePage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = use(params);
+  const [state, setState] = useState<PageState>("loading");
+  const [media, setMedia] = useState<MediaData | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    // Check localStorage for existing viewer token for this link
+    const storedViewerToken = localStorage.getItem(STORAGE_KEY(token));
+
+    const headers: HeadersInit = {};
+    if (storedViewerToken) {
+      headers["x-viewer-token"] = storedViewerToken;
+    }
+
+    fetch(`/api/share/${token}`, { headers })
+      .then(async (res) => {
+        const data = await res.json() as MediaData & { error?: string };
+
+        if (!res.ok) {
+          const msg = data.error ?? "Something went wrong";
+          if (res.status === 410) {
+            if (msg.includes("deleted")) setState("deleted");
+            else if (msg.includes("claimed")) setState("claimed");
+            else setState("expired");
+          } else {
+            setErrorMsg(msg);
+            setState("error");
+          }
+          return;
+        }
+
+        // If server returned a new viewer token, persist it
+        if (data.viewer_token) {
+          localStorage.setItem(STORAGE_KEY(token), data.viewer_token);
+        }
+
+        setMedia(data);
+        setState("ready");
+      })
+      .catch(() => {
+        setErrorMsg("Failed to load media");
+        setState("error");
+      });
+  }, [token]);
+
+  const stateMessages: Partial<Record<PageState, { title: string; body: string }>> = {
+    expired: {
+      title: "Link expired",
+      body: "This share link has expired and the media is no longer available.",
+    },
+    deleted: {
+      title: "Media deleted",
+      body: "The owner has deleted this media.",
+    },
+    claimed: {
+      title: "Link already claimed",
+      body: "This link was set to single recipient and has already been opened by someone else.",
+    },
+  };
+
+  const stateMsg = stateMessages[state];
+
+  return (
+    <main className="flex flex-1 items-center justify-center bg-gray-50 px-4 py-12">
+        <div className="w-full max-w-2xl">
+
+          {state === "loading" && (
+            <div className="flex flex-col items-center gap-3 text-gray-400">
+              <Loader2 className="h-8 w-8 animate-spin" />
+              <p className="text-sm">Loading secure media...</p>
+            </div>
+          )}
+
+          {stateMsg && (
+            <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-sm">
+              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-gray-100">
+                <AlertTriangle className="h-7 w-7 text-gray-400" />
+              </div>
+              <h1 className="text-xl font-semibold text-gray-900">{stateMsg.title}</h1>
+              <p className="mt-2 text-sm text-gray-500">{stateMsg.body}</p>
+              <Link href="/" className="mt-6 inline-block text-sm text-blue-600 hover:underline">
+                Share your own media →
+              </Link>
+            </div>
+          )}
+
+          {state === "error" && (
+            <div className="rounded-2xl border border-red-100 bg-white p-10 text-center shadow-sm">
+              <p className="text-sm text-red-500">{errorMsg}</p>
+            </div>
+          )}
+
+          {state === "ready" && media && (
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+              <div
+                className={cn("relative bg-gray-900", media.type === "image" ? "select-none" : "")}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                {media.type === "image" && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={media.url}
+                    alt={media.original_name}
+                    draggable={false}
+                    className="mx-auto max-h-[70vh] w-full object-contain"
+                    style={{ pointerEvents: media.allow_download ? "auto" : "none" }}
+                  />
+                )}
+
+                {media.type === "audio" && (
+                  <div className="flex flex-col items-center justify-center gap-4 py-16 px-6">
+                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-blue-600/20">
+                      <Shield className="h-9 w-9 text-blue-400" />
+                    </div>
+                    <p className="text-sm text-gray-300">{media.original_name}</p>
+                    <audio
+                      src={media.url}
+                      controls
+                      controlsList={media.allow_download ? undefined : "nodownload"}
+                      className="w-full max-w-sm"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-gray-100 px-5 py-4">
+                <div className="flex items-center gap-1.5 text-xs text-gray-400">
+                  <Clock className="h-3.5 w-3.5" />
+                  {formatExpiry(media.expires_at)}
+                </div>
+                <div className="flex items-center gap-3">
+                  {media.allow_download && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5 text-xs"
+                      onClick={() => {
+                        const a = document.createElement("a");
+                        a.href = media.url;
+                        a.download = media.original_name;
+                        a.click();
+                      }}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download
+                    </Button>
+                  )}
+                  <Link href="/" className="text-xs text-blue-600 hover:underline">
+                    Share your own →
+                  </Link>
+                </div>
+              </div>
+
+              {!media.allow_download && (
+                <div className="border-t border-gray-100 bg-gray-50 px-5 py-3">
+                  <p className="text-center text-xs text-gray-400">
+                    The owner has disabled downloading for this media.
+                  </p>
+                </div>
+              )}
+
+              {/* Join prompt for recipients */}
+              <div className="border-t border-gray-100 bg-gradient-to-r from-blue-50 to-white px-5 py-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-medium text-gray-800">Want to share your own?</p>
+                    <p className="text-xs text-gray-500">Free account. No credit card. Files auto-delete.</p>
+                  </div>
+                  <JoinButton />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+    </main>
+  );
+}
