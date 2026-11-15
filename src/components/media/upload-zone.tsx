@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, type DragEvent, type ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { ExpirySelector } from "@/components/media/expiry-selector";
 import { VoiceRecorder } from "@/components/media/voice-recorder";
 import { ShareLink } from "@/components/media/share-link";
