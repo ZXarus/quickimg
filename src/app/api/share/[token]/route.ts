@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 
 export const runtime = "nodejs";
@@ -12,7 +13,7 @@ export async function GET(
 
   const { data: media, error } = await service
     .from("media")
-    .select("id, type, storage_path, expires_at, deleted_at, allow_download, original_name, mime_type, single_recipient, viewed_at, viewer_token")
+    .select("id, user_id, type, storage_path, expires_at, deleted_at, allow_download, original_name, mime_type, single_recipient, viewed_at, viewer_token")
     .eq("share_token", token)
     .single();
 
@@ -30,6 +31,14 @@ export async function GET(
 
   // Single recipient logic
   if (media.single_recipient) {
+    // Owner (logged-in) or same-browser sender can always view without claiming the slot
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    const isSender = request.headers.get("x-sender") === "1";
+
+    if ((user && user.id === media.user_id) || isSender) {
+      // Fall through to signed URL generation below
+    } else {
     const incomingViewerToken = request.headers.get("x-viewer-token");
 
     if (media.viewed_at === null) {
@@ -68,6 +77,7 @@ export async function GET(
         { status: 410 }
       );
     }
+    } // end non-owner block
   }
 
   // Open access OR verified single recipient — generate signed URL

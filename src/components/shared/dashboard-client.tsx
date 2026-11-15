@@ -8,7 +8,7 @@ import { AuthModal } from "@/components/auth/auth-modal";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { formatBytes } from "@/lib/media/limits";
-import { Shield, Clock, Copy, Trash2, Check, LogOut, UserCircle } from "lucide-react";
+import { Shield, Clock, Copy, Trash2, Check, LogOut, UserCircle, LayoutDashboard, Eye, Zap, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface MediaItem {
@@ -80,20 +80,20 @@ export function DashboardClient({ user, media }: DashboardClientProps) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10">
-      <div className="grid gap-8 lg:grid-cols-2">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
+      <div className="grid gap-6 sm:gap-8 lg:grid-cols-2">
 
         {/* Left — Upload zone */}
         <div>
-          <h1 className="mb-2 text-2xl font-bold text-gray-900">
+          <h1 className="mb-1 text-xl font-bold text-gray-900 sm:text-2xl">
             {user ? `Welcome back` : "Share media privately"}
           </h1>
-          <p className="mb-6 text-sm text-gray-500">
+          <p className="mb-4 text-sm text-gray-500">
             {user
               ? "Upload a file, set an expiry, and share the link."
               : "No account needed. Sign up to manage and track your shares."}
           </p>
-          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+          <div className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6 shadow-sm">
             <UploadZone />
           </div>
           {!user && (
@@ -109,41 +109,48 @@ export function DashboardClient({ user, media }: DashboardClientProps) {
         {/* Right — Auth panel (guest) or Media list (logged in) */}
         <div>
           {!user ? (
-            <div className="rounded-2xl border border-blue-100 bg-blue-50 p-8 text-center">
-              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-blue-100">
-                <Shield className="h-7 w-7 text-blue-600" />
+            <div className="relative overflow-hidden rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-600 to-blue-700 p-6 sm:p-8 shadow-lg shadow-blue-200">
+              <div className="pointer-events-none absolute -right-8 -top-8 h-36 w-36 rounded-full bg-white/10 blur-2xl" />
+              <div className="relative">
+                <div className="mb-1 flex items-center gap-2">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20">
+                    <Shield className="h-5 w-5 text-white" />
+                  </div>
+                  <span className="text-xs font-semibold uppercase tracking-widest text-blue-200">Free · No credit card</span>
+                </div>
+                <h2 className="mt-3 text-xl font-bold text-white sm:text-2xl">Unlock your dashboard</h2>
+                <p className="mt-1 text-sm text-blue-100">
+                  One free account gives you full control over everything you share.
+                </p>
+                <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {[
+                    { icon: LayoutDashboard, label: "Manage all uploads" },
+                    { icon: Trash2,          label: "Delete before expiry" },
+                    { icon: Eye,             label: "See if links were viewed" },
+                    { icon: Zap,             label: "Instant upload history" },
+                  ].map(({ icon: Icon, label }) => (
+                    <li key={label} className="flex items-center gap-2 text-sm text-blue-100">
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-blue-300" />
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-6 flex flex-col gap-2">
+                  <Button
+                    className="w-full gap-2 bg-white text-blue-600 hover:bg-blue-50 font-semibold shadow-md"
+                    onClick={() => openAuth("signup")}
+                  >
+                    Create free account <ArrowRight className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="w-full text-blue-100 hover:bg-white/10 hover:text-white"
+                    onClick={() => openAuth("login")}
+                  >
+                    Already have an account? Sign in
+                  </Button>
+                </div>
               </div>
-              <h2 className="mb-2 text-lg font-bold text-gray-900">Track your shares</h2>
-              <p className="mb-6 text-sm text-gray-500">
-                Create a free account to manage your uploads, see who viewed them, and delete them anytime.
-              </p>
-              <div className="flex flex-col gap-3">
-                <Button
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white"
-                  onClick={() => openAuth("signup")}
-                >
-                  Create free account
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => openAuth("login")}
-                >
-                  Sign in
-                </Button>
-              </div>
-              <ul className="mt-6 space-y-2 text-left">
-                {[
-                  "View and manage all your uploads",
-                  "Delete shares before they expire",
-                  "See if single-recipient links were claimed",
-                ].map((f) => (
-                  <li key={f} className="flex items-center gap-2 text-sm text-gray-600">
-                    <Check className="h-4 w-4 shrink-0 text-blue-500" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
             </div>
           ) : (
             <div>
