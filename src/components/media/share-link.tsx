@@ -6,11 +6,12 @@ import { Check, Copy, ExternalLink } from "lucide-react";
 
 interface ShareLinkProps {
   token: string;
+  encKey: string;
 }
 
-export function ShareLink({ token }: ShareLinkProps) {
+export function ShareLink({ token, encKey }: ShareLinkProps) {
   const [copied, setCopied] = useState(false);
-  const url = `${window.location.origin}/share/${token}`;
+  const url = `${window.location.origin}/share/${token}#${encKey}`;
 
   useEffect(() => {
     localStorage.setItem(`sender_${token}`, "1");
@@ -46,7 +47,7 @@ export function ShareLink({ token }: ShareLinkProps) {
         </a>
       </div>
       <p className="mt-2 text-xs text-blue-600">
-        Anyone with this link can view the media until it expires.
+        Only people with this link can decrypt and view the media.
       </p>
     </div>
   );

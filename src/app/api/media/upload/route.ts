@@ -27,14 +27,20 @@ export async function POST(request: Request) {
   const expiry = formData.get("expiry");
   const allowDownload = formData.get("allowDownload") !== "false";
   const singleRecipient = formData.get("singleRecipient") === "true";
+  const viewOnceSecs = formData.get("viewOnceSecs");
+  const viewOnceSeconds = viewOnceSecs && !isNaN(Number(viewOnceSecs)) ? Number(viewOnceSecs) : null;
+  const originalMime = formData.get("mimeType");
 
   if (!(file instanceof File)) return err("No file provided", 400);
   if (typeof expiry !== "string") return err("No expiry provided", 400);
 
+  // Use the declared MIME type for validation (file is encrypted blob)
+  const mimeType = typeof originalMime === "string" ? originalMime : file.type;
+
   // 2. Validate with Zod
   const parsed = uploadSchema.safeParse({
     expiry,
-    mimeType: file.type,
+    mimeType,
     fileSize: file.size,
   });
 
@@ -43,10 +49,11 @@ export async function POST(request: Request) {
     return err(message, 400);
   }
 
-  // 3. Enforce per-type size limits
-  const isImage = ACCEPTED_IMAGE_TYPES.includes(file.type);
+  // 3. Enforce per-type size limits (against declared original MIME)
+  const isImage = ACCEPTED_IMAGE_TYPES.includes(mimeType);
   const maxBytes = (isImage ? MAX_IMAGE_SIZE_MB : MAX_AUDIO_SIZE_MB) * 1024 * 1024;
-  if (file.size > maxBytes) {
+  // Encrypted blob is slightly larger than original — allow 1KB overhead
+  if (file.size > maxBytes + 1024) {
     return err(`File too large. Max ${isImage ? MAX_IMAGE_SIZE_MB : MAX_AUDIO_SIZE_MB}MB`, 400);
   }
 
@@ -83,7 +90,7 @@ export async function POST(request: Request) {
 
   // 8. Insert media record via service role (bypasses RLS)
   const expiresAt = getExpiresAt(parsed.data.expiry);
-  const mediaType = getMediaType(file);
+  const mediaType = getMediaType({ type: mimeType } as File);
 
   const { data: media, error: dbError } = await service
     .from("media")
@@ -93,12 +100,13 @@ export async function POST(request: Request) {
       type: mediaType,
       original_name: file.name,
       file_size: file.size,
-      mime_type: file.type,
+      mime_type: mimeType,
       storage_path: storagePath,
       file_hash: fileHash,
       expires_at: expiresAt.toISOString(),
       allow_download: allowDownload,
       single_recipient: singleRecipient,
+      view_once_seconds: viewOnceSeconds,
     })
     .select("share_token")
     .single();

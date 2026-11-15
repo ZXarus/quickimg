@@ -13,7 +13,7 @@ export async function GET(
 
   const { data: media, error } = await service
     .from("media")
-    .select("id, user_id, type, storage_path, expires_at, deleted_at, allow_download, original_name, mime_type, single_recipient, viewed_at, viewer_token")
+    .select("id, user_id, type, storage_path, expires_at, deleted_at, allow_download, original_name, mime_type, single_recipient, viewed_at, viewer_token, view_once_seconds")
     .eq("share_token", token)
     .single();
 
@@ -67,6 +67,7 @@ export async function GET(
         mime_type: media.mime_type,
         expires_at: media.expires_at,
         viewer_token: newViewerToken,
+        view_once_seconds: media.view_once_seconds ?? null,
       });
     }
 
@@ -96,5 +97,6 @@ export async function GET(
     original_name: media.original_name,
     mime_type: media.mime_type,
     expires_at: media.expires_at,
+    view_once_seconds: media.view_once_seconds ?? null,
   });
 }

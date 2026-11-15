@@ -7,8 +7,8 @@ import { VoiceRecorder } from "@/components/media/voice-recorder";
 import { ShareLink } from "@/components/media/share-link";
 import { validateFile, getMediaType, formatBytes } from "@/lib/media/limits";
 import { type ExpiryOption, ACCEPTED_IMAGE_TYPES } from "@/types/media";
-import { ImageIcon, Music, X, Upload, Loader2, Download, Ban, UserCheck } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ImageIcon, Music, X, Upload, Loader2, Download, Ban, UserCheck, Timer } from "lucide-react";
+import { generateKey, keyToBase64, encryptFile } from "@/lib/crypto/e2e";
 
 type UploadState = "idle" | "uploading" | "done" | "error";
 
@@ -23,8 +23,10 @@ export function UploadZone() {
   const [expiry, setExpiry] = useState<ExpiryOption>("24h");
   const [allowDownload, setAllowDownload] = useState(true);
   const [singleRecipient, setSingleRecipient] = useState(false);
+  const [viewOnceSecs, setViewOnceSecs] = useState<number | null>(null);
   const [uploadState, setUploadState] = useState<UploadState>("idle");
   const [shareToken, setShareToken] = useState<string | null>(null);
+  const [encKey, setEncKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -68,17 +70,26 @@ export function UploadZone() {
     setError(null);
 
     try {
+      // 1. Generate key + encrypt file in the browser
+      const key = await generateKey();
+      const encryptedBlob = await encryptFile(selected.file, key);
+      const keyB64 = await keyToBase64(key);
+
+      // 2. Upload the encrypted blob — server never sees plaintext
       const form = new FormData();
-      form.append("file", selected.file);
+      form.append("file", new File([encryptedBlob], selected.file.name, { type: "application/octet-stream" }));
       form.append("expiry", expiry);
+      form.append("mimeType", selected.file.type);
       form.append("allowDownload", String(allowDownload));
       form.append("singleRecipient", String(singleRecipient));
+      if (viewOnceSecs) form.append("viewOnceSecs", String(viewOnceSecs));
 
       const res = await fetch("/api/media/upload", { method: "POST", body: form });
       const data = await res.json() as { token?: string; error?: string };
 
       if (!res.ok) throw new Error(data.error ?? "Upload failed");
       setShareToken(data.token ?? null);
+      setEncKey(keyB64);
       setUploadState("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
@@ -186,7 +197,26 @@ export function UploadZone() {
                   : <><Ban className="h-4 w-4" /> No download</>
                 }
               </button>
-              {/* Single recipient toggle */}
+              {/* View once toggle */}
+              <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 text-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setViewOnceSecs(null)}
+                  className={cn("px-2.5 py-1.5 transition-colors", viewOnceSecs === null ? "bg-blue-600 text-white" : "text-gray-500 hover:text-gray-700")}
+                >
+                  <Timer className="h-4 w-4" />
+                </button>
+                {([10, 30, 60] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setViewOnceSecs(s)}
+                    className={cn("px-2.5 py-1.5 transition-colors text-xs", viewOnceSecs === s ? "bg-blue-600 text-white" : "text-gray-500 hover:text-gray-700")}
+                  >
+                    {s}s
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={() => setSingleRecipient((v) => !v)}
@@ -223,8 +253,8 @@ export function UploadZone() {
       )}
 
       {/* Share link */}
-      {uploadState === "done" && shareToken && (
-        <ShareLink token={shareToken} />
+      {uploadState === "done" && shareToken && encKey && (
+        <ShareLink token={shareToken} encKey={encKey} />
       )}
     </div>
   );

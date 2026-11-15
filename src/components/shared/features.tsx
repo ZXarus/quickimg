@@ -5,7 +5,7 @@ const FEATURES = [
   {
     icon: KeyRound,
     title: "AES-256-GCM Encryption",
-    description: "Media is encrypted before it ever leaves your device. We cannot read your files.",
+    description: "Files are encrypted in your browser before upload using AES-256-GCM. The key never leaves your device — only the person with the link can decrypt it.",
   },
   {
     icon: Timer,
