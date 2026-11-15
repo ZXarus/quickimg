@@ -28,7 +28,16 @@ export async function POST(request: Request) {
   const allowDownload = formData.get("allowDownload") !== "false";
   const singleRecipient = formData.get("singleRecipient") === "true";
   const viewOnceSecs = formData.get("viewOnceSecs");
-  const viewOnceSeconds = viewOnceSecs && !isNaN(Number(viewOnceSecs)) ? Number(viewOnceSecs) : null;
+  let viewOnceSeconds: number | null = null;
+  if (viewOnceSecs !== null) {
+    if (
+      typeof viewOnceSecs !== "string" ||
+      !["10", "30", "60"].includes(viewOnceSecs)
+    ) {
+      return err("Invalid view-once duration", 400);
+    }
+    viewOnceSeconds = Number(viewOnceSecs);
+  }
   const originalMime = formData.get("mimeType");
 
   if (!(file instanceof File)) return err("No file provided", 400);
@@ -79,7 +88,7 @@ export async function POST(request: Request) {
   const { error: storageError } = await service.storage
     .from("media")
     .upload(storagePath, buffer, {
-      contentType: file.type,
+      contentType: mimeType,
       upsert: false,
     });
 

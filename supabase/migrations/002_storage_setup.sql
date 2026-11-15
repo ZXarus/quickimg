@@ -9,7 +9,7 @@ values (
   'media',
   'media',
   false,
-  26214400, -- 25MB max (covers audio limit)
+  26215424, -- 25MiB audio limit plus encryption overhead
   array[
     'image/jpeg',
     'image/png',
@@ -17,10 +17,13 @@ values (
     'audio/mpeg',
     'audio/wav',
     'audio/webm',
-    'audio/ogg'
+    'audio/ogg',
+    'audio/mp4'
   ]
 )
-on conflict (id) do nothing;
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
 
 -- Drop existing policies if rerunning
 drop policy if exists "Users can upload own media"   on storage.objects;
