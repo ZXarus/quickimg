@@ -54,13 +54,12 @@ export default function SharePage({ params }: { params: Promise<{ token: string 
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    // Check localStorage for existing viewer token for this link
     const storedViewerToken = localStorage.getItem(STORAGE_KEY(token));
+    const isSender = localStorage.getItem(`sender_${token}`) === "1";
 
     const headers: HeadersInit = {};
-    if (storedViewerToken) {
-      headers["x-viewer-token"] = storedViewerToken;
-    }
+    if (storedViewerToken) headers["x-viewer-token"] = storedViewerToken;
+    if (isSender) headers["x-sender"] = "1";
 
     fetch(`/api/share/${token}`, { headers })
       .then(async (res) => {

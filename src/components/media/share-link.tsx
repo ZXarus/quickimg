@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Check, Copy, ExternalLink } from "lucide-react";
 
@@ -11,6 +11,10 @@ interface ShareLinkProps {
 export function ShareLink({ token }: ShareLinkProps) {
   const [copied, setCopied] = useState(false);
   const url = `${window.location.origin}/share/${token}`;
+
+  useEffect(() => {
+    localStorage.setItem(`sender_${token}`, "1");
+  }, [token]);
 
   const copy = async () => {
     await navigator.clipboard.writeText(url);

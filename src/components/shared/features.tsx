@@ -39,8 +39,8 @@ export function Features() {
     <section id="features" className="bg-gray-50 py-24">
       <div className="mx-auto max-w-5xl px-4">
         <div className="mb-14 text-center">
-          <h2 className="text-4xl font-bold text-gray-900">Built for privacy. Not as an afterthought.</h2>
-          <p className="mt-4 text-lg text-gray-500">
+          <h2 className="text-3xl font-bold text-gray-900 sm:text-4xl">Built for privacy. Not as an afterthought.</h2>
+          <p className="mt-4 text-base text-gray-500 sm:text-lg">
             Every layer of QuickImg is designed to keep your media private and temporary.
           </p>
         </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Shield } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { NavbarAuthButtons } from "@/components/shared/navbar-auth-buttons";
+import { MobileMenu } from "@/components/shared/mobile-menu";
 
 export async function Navbar() {
   const supabase = await createClient();
@@ -18,25 +19,28 @@ export async function Navbar() {
         </Link>
 
         <nav className="hidden items-center gap-8 md:flex">
-          <Link href="#how-it-works" className="text-sm text-gray-500 hover:text-blue-600 transition-colors">
+          <Link href="/#how-it-works" className="text-sm text-gray-500 hover:text-blue-600 transition-colors">
             How it works
           </Link>
-          <Link href="#features" className="text-sm text-gray-500 hover:text-blue-600 transition-colors">
+          <Link href="/#features" className="text-sm text-gray-500 hover:text-blue-600 transition-colors">
             Privacy
           </Link>
         </nav>
 
         <div className="flex items-center gap-3">
-          {user ? (
-            <>
-              <span className="hidden text-sm text-gray-500 md:block truncate max-w-[160px]">{user.email}</span>
-              <Link href="/dashboard" className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors">
-                Dashboard
-              </Link>
-            </>
-          ) : (
-            <NavbarAuthButtons />
-          )}
+          <div className="hidden md:flex items-center gap-3">
+            {user ? (
+              <>
+                <span className="text-sm text-gray-500 truncate max-w-[160px]">{user.email}</span>
+                <Link href="/dashboard" className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors">
+                  Dashboard
+                </Link>
+              </>
+            ) : (
+              <NavbarAuthButtons />
+            )}
+          </div>
+          <MobileMenu isLoggedIn={!!user} />
         </div>
       </div>
     </header>
