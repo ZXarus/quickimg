@@ -32,7 +32,7 @@ function err(message: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const ip = (request.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+  const ip = (request.headers.get("x-forwarded-for") ?? "unknown").split(",")[0]!.trim();
   if (isRateLimited(ip)) return err("Too many uploads. Try again later.", 429);
   // 1. Parse form data
   let formData: FormData;
