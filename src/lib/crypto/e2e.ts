@@ -9,11 +9,15 @@ export async function generateKey(): Promise<CryptoKey> {
 
 export async function keyToBase64(key: CryptoKey): Promise<string> {
   const raw = await crypto.subtle.exportKey("raw", key);
-  return btoa(String.fromCharCode(...new Uint8Array(raw)));
+  const bytes = new Uint8Array(raw);
+  let str = "";
+  for (let i = 0; i < bytes.length; i++) str += String.fromCharCode(bytes[i]);
+  return btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
 
 export async function keyFromBase64(b64: string): Promise<CryptoKey> {
-  const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const normalized = b64.replace(/-/g, "+").replace(/_/g, "/");
+  const raw = Uint8Array.from(atob(normalized), (c) => c.charCodeAt(0));
   return crypto.subtle.importKey("raw", raw, ALG, false, ["decrypt"]);
 }
 

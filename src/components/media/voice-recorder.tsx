@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Mic, Square, Trash2 } from "lucide-react";
+import { Mic, Square, Pause, Play, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface VoiceRecorderProps {
@@ -11,12 +11,13 @@ interface VoiceRecorderProps {
 
 const MAX_RECORDING_SECONDS = 600;
 
-type RecorderState = "idle" | "recording" | "done";
+type RecorderState = "idle" | "recording" | "paused" | "done";
 
 export function VoiceRecorder({ onRecordingComplete }: VoiceRecorderProps) {
   const [state, setState] = useState<RecorderState>("idle");
   const [seconds, setSeconds] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [recError, setRecError] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -28,7 +29,26 @@ export function VoiceRecorder({ onRecordingComplete }: VoiceRecorderProps) {
     setState("done");
   }, []);
 
-  const [recError, setRecError] = useState<string | null>(null);
+  const pauseRecording = useCallback(() => {
+    if (mediaRecorderRef.current?.state === "recording") {
+      mediaRecorderRef.current.pause();
+      if (timerRef.current) clearInterval(timerRef.current);
+      setState("paused");
+    }
+  }, []);
+
+  const resumeRecording = useCallback(() => {
+    if (mediaRecorderRef.current?.state === "paused") {
+      mediaRecorderRef.current.resume();
+      setState("recording");
+      let elapsed = seconds;
+      timerRef.current = setInterval(() => {
+        elapsed += 1;
+        setSeconds(elapsed);
+        if (elapsed >= MAX_RECORDING_SECONDS) stopRecording();
+      }, 1000);
+    }
+  }, [seconds, stopRecording]);
 
   const startRecording = useCallback(async () => {
     setRecError(null);
@@ -92,10 +112,33 @@ export function VoiceRecorder({ onRecordingComplete }: VoiceRecorderProps) {
         </Button>
       )}
 
-      {state === "recording" && (
+      {(state === "recording" || state === "paused") && (
         <div className="flex items-center gap-3">
-          <span className="flex h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+          <span className={cn("flex h-2 w-2 rounded-full bg-red-500", state === "recording" && "animate-pulse")} />
           <span className="font-mono text-sm text-gray-700">{formatTime(seconds)}</span>
+          {state === "recording" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-1.5 border-gray-200 text-gray-600"
+              onClick={pauseRecording}
+            >
+              <Pause className="h-3 w-3" />
+              Pause
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-1.5 border-blue-200 text-blue-600"
+              onClick={resumeRecording}
+            >
+              <Play className="h-3 w-3" />
+              Resume
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"

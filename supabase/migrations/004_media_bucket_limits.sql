@@ -4,16 +4,23 @@ values (
   'media',
   'media',
   false,
-  26215424,
+  209715200,
   array[
     'image/jpeg',
     'image/png',
     'image/webp',
+    'image/gif',
     'audio/mpeg',
     'audio/wav',
     'audio/webm',
     'audio/ogg',
-    'audio/mp4'
+    'audio/mp4',
+    'video/mp4',
+    'video/webm',
+    'video/quicktime',
+    'application/zip',
+    'application/x-zip-compressed',
+    'application/octet-stream'
   ]
 )
 on conflict (id) do update

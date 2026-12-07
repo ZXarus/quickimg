@@ -1,10 +1,1 @@
-import { Navbar } from "@/components/shared/navbar";
-
-export default function ShareLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-screen flex-col">
-      <Navbar />
-      {children}
-    </div>
-  );
-}
+export { default } from "@/app/s/layout";

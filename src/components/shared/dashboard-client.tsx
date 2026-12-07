@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { UploadZone } from "@/components/media/upload-zone";
@@ -8,7 +8,7 @@ import { AuthModal } from "@/components/auth/auth-modal";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { formatBytes } from "@/lib/media/limits";
-import { Shield, Clock, Copy, Trash2, Check, LogOut, UserCircle, LayoutDashboard, Eye, Zap, ArrowRight } from "lucide-react";
+import { Shield, Clock, Copy, Trash2, Check, LogOut, UserCircle, LayoutDashboard, Eye, Zap, ArrowRight, ImageIcon, Music, Video, FileArchive, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface MediaItem {
@@ -30,20 +30,47 @@ interface DashboardClientProps {
   media: MediaItem[];
 }
 
-function formatExpiry(expiresAt: string): { label: string; expired: boolean } {
+function MediaIcon({ type }: { type: string }) {
+  if (type === "image") return <ImageIcon className="h-5 w-5 text-blue-400" />;
+  if (type === "video") return <Video className="h-5 w-5 text-purple-400" />;
+  if (type === "audio") return <Music className="h-5 w-5 text-green-400" />;
+  return <FileArchive className="h-5 w-5 text-orange-400" />;
+}
+
+function ExpiryBadge({ expiresAt }: { expiresAt: string }) {
   const diff = new Date(expiresAt).getTime() - Date.now();
-  if (diff <= 0) return { label: "Expired", expired: true };
+  if (diff <= 0) return <span className="text-xs text-red-400 font-medium">Expired</span>;
   const h = Math.floor(diff / 3600000);
   const m = Math.floor((diff % 3600000) / 60000);
-  if (h > 24) return { label: `${Math.floor(h / 24)}d remaining`, expired: false };
-  if (h > 0) return { label: `${h}h ${m}m remaining`, expired: false };
-  return { label: `${m}m remaining`, expired: false };
+  const urgent = diff < 3600000 * 2; // less than 2h
+  const label = h > 24 ? `${Math.floor(h / 24)}d remaining` : h > 0 ? `${h}h ${m}m remaining` : `${m}m remaining`;
+  return (
+    <span className={cn("flex items-center gap-1 text-xs", urgent ? "text-orange-500" : "text-gray-400")}>
+      {urgent && <AlertTriangle className="h-3 w-3" />}
+      <Clock className="h-3 w-3" />
+      {label}
+    </span>
+  );
 }
 
 function CopyButton({ token }: { token: string }) {
   const [copied, setCopied] = useState(false);
+  const [fullUrl, setFullUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullUrl(localStorage.getItem(`shareurl_${token}`));
+  }, [token]);
+
+  if (!fullUrl) {
+    return (
+      <span className="text-xs text-gray-300" title="Full link unavailable — key only exists in the browser where you uploaded">
+        Link key unavailable
+      </span>
+    );
+  }
+
   const copy = () => {
-    navigator.clipboard.writeText(`${window.location.origin}/share/${token}`);
+    navigator.clipboard.writeText(fullUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -177,40 +204,32 @@ export function DashboardClient({ user, media }: DashboardClientProps) {
               ) : (
                 <div className="space-y-3">
                   {media.map((item) => {
-                    const expiry = formatExpiry(item.expires_at);
+                    const expired = new Date(item.expires_at).getTime() < Date.now();
                     return (
                       <div
                         key={item.id}
                         className={cn(
                           "rounded-xl border bg-white p-4 shadow-sm",
-                          expiry.expired ? "border-gray-100 opacity-60" : "border-gray-200"
+                          expired ? "border-gray-100 opacity-60" : "border-gray-200"
                         )}
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-gray-800">
-                              {item.original_name}
-                            </p>
-                            <p className="mt-0.5 text-xs text-gray-400">
-                              {formatBytes(item.file_size)} · {item.type}
-                            </p>
-                            <div className="mt-2 flex flex-wrap items-center gap-3">
-                              <div className={cn(
-                                "flex items-center gap-1 text-xs",
-                                expiry.expired ? "text-red-400" : "text-gray-400"
-                              )}>
-                                <Clock className="h-3 w-3" />
-                                {expiry.label}
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gray-50 border border-gray-100">
+                              <MediaIcon type={item.type} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-gray-800">{item.original_name}</p>
+                              <p className="mt-0.5 text-xs text-gray-400">{formatBytes(item.file_size)} · {item.type}</p>
+                              <div className="mt-2 flex flex-wrap items-center gap-3">
+                                <ExpiryBadge expiresAt={item.expires_at} />
+                                {!expired && <CopyButton token={item.share_token} />}
+                                {item.single_recipient && (
+                                  <span className={cn("text-xs", item.viewed_at ? "text-orange-500" : "text-gray-400")}>
+                                    {item.viewed_at ? "· Claimed" : "· Unclaimed"}
+                                  </span>
+                                )}
                               </div>
-                              {!expiry.expired && <CopyButton token={item.share_token} />}
-                              {item.single_recipient && (
-                                <span className={cn(
-                                  "text-xs",
-                                  item.viewed_at ? "text-orange-500" : "text-gray-400"
-                                )}>
-                                  {item.viewed_at ? "· Claimed" : "· Unclaimed"}
-                                </span>
-                              )}
                             </div>
                           </div>
                           <button

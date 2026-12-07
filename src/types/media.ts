@@ -1,4 +1,4 @@
-export type MediaType = "image" | "audio";
+export type MediaType = "image" | "audio" | "video" | "zip";
 
 export type ExpiryOption = "1h" | "6h" | "24h" | "3d" | "7d";
 
@@ -35,8 +35,12 @@ export const EXPIRY_OPTIONS: ExpiryConfig[] = [
   { label: "7 days",   value: "7d",  ms: 1000 * 60 * 60 * 24 * 7 },
 ];
 
-export const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 export const ACCEPTED_AUDIO_TYPES = ["audio/mpeg", "audio/wav", "audio/webm", "audio/ogg", "audio/mp4"];
+export const ACCEPTED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
+export const ACCEPTED_ZIP_TYPES   = ["application/zip", "application/x-zip-compressed", "application/x-zip", "application/octet-stream"];
 
 export const MAX_IMAGE_SIZE_MB = 10;
 export const MAX_AUDIO_SIZE_MB = 25;
+export const MAX_VIDEO_SIZE_MB = 200;
+export const MAX_ZIP_SIZE_MB   = 100;

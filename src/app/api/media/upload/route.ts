@@ -5,16 +5,35 @@ import { uploadSchema } from "@/lib/validations/media";
 import { hashFile } from "@/lib/crypto/hash";
 import { getExpiresAt } from "@/lib/media/expiry";
 import { getMediaType } from "@/lib/media/limits";
-import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_SIZE_MB, MAX_AUDIO_SIZE_MB } from "@/types/media";
+import { ACCEPTED_IMAGE_TYPES, ACCEPTED_VIDEO_TYPES, ACCEPTED_ZIP_TYPES, MAX_IMAGE_SIZE_MB, MAX_AUDIO_SIZE_MB, MAX_VIDEO_SIZE_MB, MAX_ZIP_SIZE_MB } from "@/types/media";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
+
+// In-memory rate limiter: 10 uploads per IP per 10 minutes
+const RATE_LIMIT = 10;
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const ipMap = new Map<string, { count: number; resetAt: number }>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = ipMap.get(ip);
+  if (!entry || now > entry.resetAt) {
+    ipMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return false;
+  }
+  if (entry.count >= RATE_LIMIT) return true;
+  entry.count++;
+  return false;
+}
 
 function err(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
 export async function POST(request: Request) {
+  const ip = (request.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+  if (isRateLimited(ip)) return err("Too many uploads. Try again later.", 429);
   // 1. Parse form data
   let formData: FormData;
   try {
@@ -38,6 +57,8 @@ export async function POST(request: Request) {
     }
     viewOnceSeconds = Number(viewOnceSecs);
   }
+  const rawNotifyUrl = formData.get("notifyUrl");
+  // notifyUrl removed — push notifications handled client-side via Web Push
   const originalMime = formData.get("mimeType");
 
   if (!(file instanceof File)) return err("No file provided", 400);
@@ -60,10 +81,13 @@ export async function POST(request: Request) {
 
   // 3. Enforce per-type size limits (against declared original MIME)
   const isImage = ACCEPTED_IMAGE_TYPES.includes(mimeType);
-  const maxBytes = (isImage ? MAX_IMAGE_SIZE_MB : MAX_AUDIO_SIZE_MB) * 1024 * 1024;
+  const isVideo = ACCEPTED_VIDEO_TYPES.includes(mimeType);
+  const isZip   = ACCEPTED_ZIP_TYPES.includes(mimeType);
+  const maxMb = isImage ? MAX_IMAGE_SIZE_MB : isVideo ? MAX_VIDEO_SIZE_MB : isZip ? MAX_ZIP_SIZE_MB : MAX_AUDIO_SIZE_MB;
+  const maxBytes = maxMb * 1024 * 1024;
   // Encrypted blob is slightly larger than original — allow 1KB overhead
   if (file.size > maxBytes + 1024) {
-    return err(`File too large. Max ${isImage ? MAX_IMAGE_SIZE_MB : MAX_AUDIO_SIZE_MB}MB`, 400);
+    return err(`File too large. Max ${maxMb}MB`, 400);
   }
 
   // 4. Read buffer + compute hash
@@ -80,6 +104,8 @@ export async function POST(request: Request) {
   // 6. Build storage path
   // Guest uploads go under "guest/" folder — service role bypasses storage RLS
   const mediaId = crypto.randomUUID();
+  // Short token: 9 random bytes → 12 base64url chars, 72 bits of entropy — enough for a share token
+  const shareToken = Buffer.from(crypto.getRandomValues(new Uint8Array(9))).toString("base64url");
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const folder = user ? user.id : "guest";
   const storagePath = `${folder}/${mediaId}/${safeName}`;
@@ -88,7 +114,7 @@ export async function POST(request: Request) {
   const { error: storageError } = await service.storage
     .from("media")
     .upload(storagePath, buffer, {
-      contentType: mimeType,
+      contentType: "application/octet-stream",
       upsert: false,
     });
 
@@ -105,6 +131,7 @@ export async function POST(request: Request) {
     .from("media")
     .insert({
       id: mediaId,
+      share_token: shareToken,
       user_id: user?.id ?? null,
       type: mediaType,
       original_name: file.name,
