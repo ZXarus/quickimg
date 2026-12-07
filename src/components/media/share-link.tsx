@@ -8,11 +8,12 @@ import QRCode from "qrcode";
 interface ShareLinkProps {
   token: string;
   encKey: string;
+  senderSecret: string;
 }
 
 type NotifyState = "idle" | "subscribed" | "denied" | "unsupported";
 
-async function registerPush(token: string): Promise<NotifyState> {
+async function registerPush(token: string, senderSecret: string): Promise<NotifyState> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return "unsupported";
 
   const permission = await Notification.requestPermission();
@@ -30,7 +31,7 @@ async function registerPush(token: string): Promise<NotifyState> {
 
     await fetch("/api/push/subscribe", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-sender-secret": senderSecret },
       body: JSON.stringify({ shareToken: token, subscription }),
     });
 
@@ -40,7 +41,7 @@ async function registerPush(token: string): Promise<NotifyState> {
   }
 }
 
-export function ShareLink({ token, encKey }: ShareLinkProps) {
+export function ShareLink({ token, encKey, senderSecret }: ShareLinkProps) {
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [notifyState, setNotifyState] = useState<NotifyState>("idle");
@@ -48,13 +49,14 @@ export function ShareLink({ token, encKey }: ShareLinkProps) {
   const url = `${window.location.origin}/s/${token}#${encKey}`;
 
   useEffect(() => {
+    // Store sender secret in sessionStorage (not localStorage) — cleared when tab closes
+    sessionStorage.setItem(`sender_secret_${token}`, senderSecret);
     localStorage.setItem(`sender_${token}`, "1");
     localStorage.setItem(`shareurl_${token}`, url);
     if (!("Notification" in window)) setNotifyState("unsupported");
-    // Auto-copy already triggered by upload-zone; show copied state briefly
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  }, [token, url]);
+  }, [token, url, senderSecret]);
 
   useEffect(() => {
     if (showQr && canvasRef.current) {
@@ -70,7 +72,7 @@ export function ShareLink({ token, encKey }: ShareLinkProps) {
 
   const handleNotify = async () => {
     if (notifyState === "subscribed") return;
-    const result = await registerPush(token);
+    const result = await registerPush(token, senderSecret);
     setNotifyState(result);
   };
 

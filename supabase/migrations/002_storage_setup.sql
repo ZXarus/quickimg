@@ -1,6 +1,23 @@
 -- ============================================================
--- Migration: 002_storage_setup
--- Run once in Supabase SQL Editor
+-- DEPRECATED: 002_storage_setup
+-- ============================================================
+-- This file has a duplicate version prefix (002) conflicting with
+-- 002_storage_and_hardening.sql. It cannot be safely renamed if it
+-- has already been applied to a deployed database via the Supabase CLI,
+-- as the CLI tracks migrations by filename.
+--
+-- FOR EXISTING DATABASES:
+--   The storage policies created here are removed by 009_security_hardening.sql.
+--   Run 009 to clean up. Do not re-run this file.
+--
+-- FOR FRESH DATABASES:
+--   Use the Supabase CLI which applies migrations in alphabetical order.
+--   002_storage_and_hardening.sql runs first (correct), then this file
+--   creates the bucket (harmless on conflict), then 009 removes the
+--   insecure policies. Net result is correct.
+--
+-- The storage policies below are intentionally left for reference only.
+-- They are dropped by 009_security_hardening.sql.
 -- ============================================================
 
 -- Create private media bucket (skip if exists)
@@ -9,7 +26,7 @@ values (
   'media',
   'media',
   false,
-  26215424, -- 25MiB audio limit plus encryption overhead
+  26215424,
   array[
     'image/jpeg',
     'image/png',
@@ -21,54 +38,8 @@ values (
     'audio/mp4'
   ]
 )
-on conflict (id) do update
-  set file_size_limit = excluded.file_size_limit,
-      allowed_mime_types = excluded.allowed_mime_types;
+on conflict (id) do nothing;
 
--- Drop existing policies if rerunning
-drop policy if exists "Users can upload own media"   on storage.objects;
-drop policy if exists "Users can read own media"     on storage.objects;
-drop policy if exists "Users can delete own media"   on storage.objects;
-drop policy if exists "Users can update own media"   on storage.objects;
-drop policy if exists "Service role full access"     on storage.objects;
-
--- INSERT: authenticated users can upload under their own folder
-create policy "Users can upload own media"
-  on storage.objects for insert
-  to authenticated
-  with check (
-    bucket_id = 'media' AND
-    (storage.foldername(name))[1] = auth.uid()::text
-  );
-
--- SELECT: authenticated users can read their own files
-create policy "Users can read own media"
-  on storage.objects for select
-  to authenticated
-  using (
-    bucket_id = 'media' AND
-    (storage.foldername(name))[1] = auth.uid()::text
-  );
-
--- UPDATE: needed for upserts (overwriting existing objects)
-create policy "Users can update own media"
-  on storage.objects for update
-  to authenticated
-  using (
-    bucket_id = 'media' AND
-    (storage.foldername(name))[1] = auth.uid()::text
-  );
-
--- DELETE: authenticated users can delete their own files
-create policy "Users can delete own media"
-  on storage.objects for delete
-  to authenticated
-  using (
-    bucket_id = 'media' AND
-    (storage.foldername(name))[1] = auth.uid()::text
-  );
-
--- NOTE: Service role key bypasses RLS entirely.
--- Share link resolution on the server uses the service role client
--- and does NOT need a storage policy — it already has full access.
--- Never expose the service role key to the client.
+-- NOTE: Storage object policies previously created here are removed
+-- by migration 009_security_hardening.sql. All storage access goes
+-- through the service-role API routes only.

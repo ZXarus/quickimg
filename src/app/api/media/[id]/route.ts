@@ -22,7 +22,7 @@ export async function DELETE(
   // Verify ownership
   const { data: media } = await service
     .from("media")
-    .select("id, storage_path, user_id")
+    .select("id, storage_path, user_id, deleted_at")
     .eq("id", id)
     .eq("user_id", user.id)
     .single();
@@ -31,14 +31,33 @@ export async function DELETE(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  // Soft delete — makes link immediately inaccessible
-  await service
+  // Already deleted — idempotent success
+  if (media.deleted_at) {
+    return NextResponse.json({ success: true });
+  }
+
+  // 1. Soft-delete first — makes link immediately inaccessible
+  //    even if storage removal fails below
+  const { error: dbError } = await service
     .from("media")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", id);
 
-  // Remove from storage
-  await service.storage.from("media").remove([media.storage_path]);
+  if (dbError) {
+    console.error(`[delete] DB soft-delete failed for id=${id}`);
+    return NextResponse.json({ error: "Failed to delete" }, { status: 500 });
+  }
+
+  // 2. Remove from storage — failure is logged but does not fail the request.
+  //    The cleanup cron will not re-process this record since deleted_at is set,
+  //    so a storage orphan is possible. Acceptable tradeoff vs. leaving the link live.
+  const { error: storageError } = await service.storage
+    .from("media")
+    .remove([media.storage_path]);
+
+  if (storageError) {
+    console.error(`[delete] Storage removal failed for id=${id} — orphaned object may remain`);
+  }
 
   return NextResponse.json({ success: true });
 }

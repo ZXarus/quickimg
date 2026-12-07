@@ -112,6 +112,7 @@ export default function SharePage({ params }: { params: Promise<{ token: string 
   const [blurred, setBlurred] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isSender, setIsSender] = useState(false);
+  const [senderSecret, setSenderSecret] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const decryptedUrlRef = useRef<string | null>(null);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -130,17 +131,18 @@ export default function SharePage({ params }: { params: Promise<{ token: string 
   const handleDelete = async () => {
     if (!confirm("Permanently delete this file? The link will stop working immediately.")) return;
     setDeleting(true);
-    await fetch(`/api/share/${token}`, {
-      method: "DELETE",
-      headers: { "x-sender": "1" },
-    });
+    const headers: HeadersInit = {};
+    if (senderSecret) headers["x-sender-secret"] = senderSecret;
+    await fetch(`/api/share/${token}`, { method: "DELETE", headers });
     if (decryptedUrlRef.current) URL.revokeObjectURL(decryptedUrlRef.current);
     cleanupLocalStorage(token);
+    sessionStorage.removeItem(`sender_secret_${token}`);
     setState("deleted");
   };
 
   useEffect(() => {
     setIsSender(localStorage.getItem(`sender_${token}`) === "1");
+    setSenderSecret(sessionStorage.getItem(`sender_secret_${token}`));
   }, [token]);
 
   useEffect(() => {
@@ -148,11 +150,11 @@ export default function SharePage({ params }: { params: Promise<{ token: string 
     if (!keyB64) { setState("no-key"); return; }
 
     const storedViewerToken = localStorage.getItem(STORAGE_KEY(token));
-    const senderFlag = localStorage.getItem(`sender_${token}`) === "1";
+    const storedSenderSecret = sessionStorage.getItem(`sender_secret_${token}`);
 
     const headers: HeadersInit = {};
     if (storedViewerToken) headers["x-viewer-token"] = storedViewerToken;
-    if (senderFlag) headers["x-sender"] = "1";
+    if (storedSenderSecret) headers["x-sender-secret"] = storedSenderSecret;
 
     fetch(`/api/share/${token}`, { headers })
       .then(async (res) => {

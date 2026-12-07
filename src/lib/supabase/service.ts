@@ -1,10 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
-
-// Service role client — server-side only, never expose to client
-// Bypasses RLS — use only in trusted API routes
-export function createServiceClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-}
+import "server-only";
+// Re-export from admin.ts — single source of truth for the service-role client.
+// Both names are kept for backward compatibility with existing imports.
+export { createAdminClient as createServiceClient } from "./admin";

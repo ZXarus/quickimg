@@ -37,6 +37,7 @@ export function UploadZone() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [shareToken, setShareToken] = useState<string | null>(null);
   const [encKey, setEncKey] = useState<string | null>(null);
+  const [senderSecret, setSenderSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -124,16 +125,16 @@ export function UploadZone() {
       if (viewOnceSecs) form.append("viewOnceSecs", String(viewOnceSecs));
 
       // Use XHR for real upload progress
-      const token = await new Promise<string>((resolve, reject) => {
+      const { token, senderSecret } = await new Promise<{ token: string; senderSecret: string }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/media/upload");
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) setUploadProgress(Math.round((e.loaded / e.total) * 100));
         };
         xhr.onload = () => {
-          const data = JSON.parse(xhr.responseText) as { token?: string; error?: string };
+          const data = JSON.parse(xhr.responseText) as { token?: string; senderSecret?: string; error?: string };
           if (xhr.status >= 400) reject(new Error(data.error ?? "Upload failed"));
-          else resolve(data.token ?? "");
+          else resolve({ token: data.token ?? "", senderSecret: data.senderSecret ?? "" });
         };
         xhr.onerror = () => reject(new Error("Upload failed"));
         xhr.send(form);
@@ -141,6 +142,7 @@ export function UploadZone() {
 
       setShareToken(token);
       setEncKey(keyB64);
+      setSenderSecret(senderSecret);
       setUploadState("done");
       const shareUrl = `${window.location.origin}/s/${token}#${keyB64}`;
       navigator.clipboard.writeText(shareUrl).catch(() => {});
@@ -296,8 +298,8 @@ export function UploadZone() {
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
-      {uploadState === "done" && shareToken && encKey && (
-        <ShareLink token={shareToken} encKey={encKey} />
+      {uploadState === "done" && shareToken && encKey && senderSecret && (
+        <ShareLink token={shareToken} encKey={encKey} senderSecret={senderSecret} />
       )}
     </div>
   );

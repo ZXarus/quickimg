@@ -6,6 +6,7 @@ import { hashFile } from "@/lib/crypto/hash";
 import { getExpiresAt } from "@/lib/media/expiry";
 import { getMediaType } from "@/lib/media/limits";
 import { ACCEPTED_IMAGE_TYPES, ACCEPTED_VIDEO_TYPES, ACCEPTED_ZIP_TYPES, MAX_IMAGE_SIZE_MB, MAX_AUDIO_SIZE_MB, MAX_VIDEO_SIZE_MB, MAX_ZIP_SIZE_MB } from "@/types/media";
+import { createHash } from "crypto";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -104,8 +105,12 @@ export async function POST(request: Request) {
   // 6. Build storage path
   // Guest uploads go under "guest/" folder — service role bypasses storage RLS
   const mediaId = crypto.randomUUID();
-  // Short token: 9 random bytes → 12 base64url chars, 72 bits of entropy — enough for a share token
-  const shareToken = Buffer.from(crypto.getRandomValues(new Uint8Array(9))).toString("base64url");
+  // 18 random bytes → 24 base64url chars = 144 bits of entropy
+  const shareToken = Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url");
+  // Sender secret: 32 random bytes returned to uploader once, stored as SHA-256 hash
+  const senderSecretBytes = crypto.getRandomValues(new Uint8Array(32));
+  const senderSecret = Buffer.from(senderSecretBytes).toString("base64url");
+  const senderSecretHash = createHash("sha256").update(senderSecret).digest("hex");
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const folder = user ? user.id : "guest";
   const storagePath = `${folder}/${mediaId}/${safeName}`;
@@ -143,6 +148,7 @@ export async function POST(request: Request) {
       allow_download: allowDownload,
       single_recipient: singleRecipient,
       view_once_seconds: viewOnceSeconds,
+      sender_secret_hash: senderSecretHash,
     })
     .select("share_token")
     .single();
@@ -154,5 +160,5 @@ export async function POST(request: Request) {
     return err(`Failed to save media record: ${dbError?.message ?? "unknown"}`, 500);
   }
 
-  return NextResponse.json({ token: media.share_token }, { status: 201 });
+  return NextResponse.json({ token: media.share_token, senderSecret }, { status: 201 });
 }
